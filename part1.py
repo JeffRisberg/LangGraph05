@@ -17,7 +17,7 @@ from typing_extensions import TypedDict
 
 from pydantic import BaseModel, Field
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
 from langgraph.graph import START, END, StateGraph
 from langgraph.checkpoint.memory import MemorySaver
 
@@ -227,6 +227,7 @@ def generate_question(state: InterviewState):
     return {"messages": [question]}
 
 # Web search tool
+from langchain_community.document_loaders import WikipediaLoader
 from langchain_tavily import TavilySearch  # updated 1.0
 
 tavily_search = TavilySearch(max_results=3)
@@ -277,8 +278,11 @@ def search_wikipedia(state: InterviewState):
     search_query = structured_llm.invoke([search_instructions]+state['messages'])
 
     # Search
-    search_docs = WikipediaLoader(query=search_query.search_query,
-                                  load_max_docs=2).load()
+    try:
+        search_docs = WikipediaLoader(query=search_query.search_query,
+                                      load_max_docs=2).load()
+    except Exception:
+        return {"context": []}
 
     # Format
     formatted_search_docs = "\n\n---\n\n".join(
@@ -466,3 +470,14 @@ interview_builder.add_edge("write_section", END)
 memory = MemorySaver()
 interview_graph = interview_builder.compile(checkpointer=memory).with_config(run_name="Conduct Interviews")
 
+print("\nPick one analyst")
+print(analysts[0])
+
+messages = [HumanMessage(f"So you said you were writing an article on {topic}?")]
+thread = {"configurable": {"thread_id": "1"}}
+interview = interview_graph.invoke({"analyst": analysts[0], "messages": messages, "max_num_turns": 2}, thread)
+
+print("\n## Interview Transcript\n")
+print(interview['interview'])
+print("\n---\n")
+print(interview['sections'][0])
